@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sandbox Protocol</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#000;overflow:hidden;font-family:'Courier New',monospace;}
+canvas#c{position:fixed;top:0;left:0;z-index:1;}
+
+/* ── start screen ── */
+#screen-start{
+  position:fixed;inset:0;z-index:90;background:#000;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  transition:opacity 0.8s;
+}
+#screen-start h1{
+  font-size:clamp(1.8rem,7vw,5rem);letter-spacing:0.55em;color:#44aaff;
+  text-shadow:0 0 80px #2266ff88;margin-bottom:10px;
+}
+#screen-start .v{color:#223344;font-size:0.7rem;letter-spacing:0.3em;margin-bottom:50px;}
+#btn-play{
+  padding:16px 64px;background:#44aaff18;border:1px solid #44aaff;
+  color:#88ccff;font-family:'Courier New',monospace;font-size:1rem;letter-spacing:0.3em;
+  cursor:pointer;border-radius:3px;transition:all 0.2s;margin-bottom:10px;
+}
+#btn-play:hover{background:#44aaff30;color:#fff;box-shadow:0 0 30px #44aaff44;}
+#btn-vr{
+  padding:10px 40px;background:transparent;border:1px solid #44aaff44;
+  color:#445566;font-family:'Courier New',monospace;font-size:0.8rem;letter-spacing:0.2em;
+  cursor:pointer;border-radius:3px;transition:all 0.2s;display:none;
+}
+#btn-vr:hover{border-color:#44aaff;color:#88ccff;}
+.start-hint{margin-top:28px;color:#1a2a3a;font-size:0.68rem;line-height:2.2;text-align:center;}
+.start-hint b{color:#2a4a6a;}
+
+/* ── story panel ── */
+#story{
+  position:fixed;bottom:80px;left:50%;transform:translateX(-50%);
+  width:min(680px,90vw);z-index:80;
+  background:rgba(2,6,18,0.92);border:1px solid rgba(68,170,255,0.3);
+  padding:20px 26px;border-radius:6px;pointer-events:none;
+  transition:opacity 0.5s;opacity:0;
+}
+#story-speaker{color:#44aaff;font-size:0.65rem;letter-spacing:0.3em;margin-bottom:8px;}
+#story-text{color:#aaccdd;font-size:0.85rem;line-height:1.8;min-height:1.5em;}
+#story-obj{
+  margin-top:12px;padding-top:12px;border-top:1px solid rgba(68,170,255,0.2);
+  color:#ffdd44;font-size:0.72rem;letter-spacing:0.15em;
+}
+#story-prompt{color:#334455;font-size:0.65rem;margin-top:10px;letter-spacing:0.15em;}
+
+/* ── hud ── */
+#hud{
+  position:fixed;top:0;left:0;right:0;bottom:0;z-index:70;
+  pointer-events:none;opacity:0;transition:opacity 0.5s;
+}
+#hud-top{
+  position:absolute;top:16px;left:50%;transform:translateX(-50%);
+  display:flex;gap:10px;
+}
+.pill{
+  background:rgba(0,0,0,0.8);border:1px solid rgba(68,140,220,0.3);
+  color:#6699bb;padding:5px 14px;font-size:11px;letter-spacing:0.12em;border-radius:20px;
+}
+.pill b{color:#aaccee;}
+#xhair{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:14px;height:14px;display:none;
+}
+#xhair::before,#xhair::after{content:'';position:absolute;background:rgba(255,255,255,0.65);}
+#xhair::before{width:2px;height:100%;left:50%;transform:translateX(-50%);}
+#xhair::after{width:100%;height:2px;top:50%;transform:translateY(-50%);}
+#controls-hint{
+  position:absolute;bottom:16px;left:50%;transform:translateX(-50%);
+  color:#1a2a3a;font-size:0.65rem;letter-spacing:0.12em;text-align:center;
+  pointer-events:none;
+}
+
+/* ── toast ── */
+#toast{
+  position:fixed;top:16px;left:50%;transform:translateX(-50%);
+  background:rgba(0,0,0,0.9);border:1px solid rgba(68,140,220,0.4);
+  color:#88ccff;padding:6px 20px;font-size:11px;letter-spacing:0.14em;
+  border-radius:20px;z-index:200;opacity:0;transition:opacity 0.25s;pointer-events:none;
+}
+
+/* ── phase complete splash ── */
+#splash{
+  position:fixed;inset:0;z-index:85;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  pointer-events:none;opacity:0;transition:opacity 0.4s;
+}
+#splash-title{font-size:clamp(1.5rem,6vw,3.5rem);letter-spacing:0.4em;color:#ffdd44;text-shadow:0 0 60px #ffaa0088;}
+#splash-sub{color:#aaa;font-size:0.8rem;letter-spacing:0.2em;margin-top:10px;}
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<!-- Start -->
+<div id="screen-start">
+  <h1>SANDBOX</h1>
+  <div class="v">PROTOCOL v1.0 — ARCHITECT TRAINING</div>
+  <button id="btn-play">▶ &nbsp; BEGIN</button>
+  <button id="btn-vr">🥽 &nbsp; ENTER VR (Quest)</button>
+  <div class="start-hint">
+    <b>WASD</b> move &nbsp;·&nbsp; <b>MOUSE</b> look &nbsp;·&nbsp; <b>SPACE</b> jump<br>
+    <b>LEFT CLICK</b> spawn &nbsp;·&nbsp; <b>RIGHT CLICK</b> grab/throw<br>
+    <b>SCROLL</b> cycle shapes &nbsp;·&nbsp; <b>R</b> reset &nbsp;·&nbsp; <b>ESC</b> menu
+  </div>
+</div>
+
+<!-- Story panel (also used via dom-overlay in VR) -->
+<div id="story">
+  <div id="story-speaker">◈ &nbsp; SYSTEM</div>
+  <div id="story-text"></div>
+  <div id="story-obj" style="display:none"></div>
+  <div id="story-prompt"></div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="hud-top">
+    <div class="pill">OBJ <b id="obj-n">0</b>/60</div>
+    <div class="pill" id="shape-pill">—</div>
+    <div class="pill">GRAB <b id="grab-lbl">-</b></div>
+  </div>
+  <div id="xhair"></div>
+  <div id="controls-hint">SCROLL = shape &nbsp;·&nbsp; R = reset &nbsp;·&nbsp; ESC = menu &nbsp;·&nbsp; 1-6 = shapes</div>
+</div>
+
+<div id="splash"><div id="splash-title"></div><div id="splash-sub"></div></div>
+<div id="toast"></div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RENDERER
+// ═══════════════════════════════════════════════════════════════════════════
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.xr.enabled = true;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SCENE / CAMERA / CLOCK
+// ═══════════════════════════════════════════════════════════════════════════
+const scene  = new THREE.Scene();
+scene.background = new THREE.Color(0x04040f);
+scene.fog = new THREE.FogExp2(0x04040f, 0.018);
+const clock  = new THREE.Clock();
+
+// Player rig (move this for locomotion; camera is child)
+const rig = new THREE.Group();
+rig.position.set(0, 0, 7);
+scene.add(rig);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.05, 300);
+camera.position.set(0, 1.6, 0);
+rig.add(camera);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// AUDIO (procedural)
+// ═══════════════════════════════════════════════════════════════════════════
+let audioCtx = null;
+function getAudio() { if (!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); return audioCtx; }
+function playTone(freq, dur, vol=0.12, type='sine') {
+  try {
+    const a = getAudio();
+    const o = a.createOscillator(), g = a.createGain();
+    o.connect(g); g.connect(a.destination);
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, a.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime+dur);
+    o.start(); o.stop(a.currentTime+dur);
+  } catch(e){}
+}
+function playSuccess() { [523,659,784,1047].forEach((f,i)=>setTimeout(()=>playTone(f,0.3,0.1),i*80)); }
+function playGrab()    { playTone(440, 0.1, 0.08); }
+function playSpawn()   { playTone(330, 0.08, 0.06, 'square'); }
+function playComplete(){ [262,330,392,523,659].forEach((f,i)=>setTimeout(()=>playTone(f,0.5,0.12),i*100)); }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LIGHTS
+// ═══════════════════════════════════════════════════════════════════════════
+scene.add(new THREE.AmbientLight(0x112233, 1.2));
+
+const sun = new THREE.DirectionalLight(0xaaccff, 2.5);
+sun.position.set(10, 18, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = sun.shadow.camera.bottom = -22;
+sun.shadow.camera.right = sun.shadow.camera.top = 22;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 70;
+sun.shadow.bias = -0.001;
+scene.add(sun);
+
+const fillLight = new THREE.DirectionalLight(0xff6633, 0.4);
+fillLight.position.set(-10, 6, -8);
+scene.add(fillLight);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// WORLD — HEX FLOOR
+// ═══════════════════════════════════════════════════════════════════════════
+function makeHexFloorTexture() {
+  const cv = document.createElement('canvas'); cv.width=cv.height=512;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#0a0a1c'; ctx.fillRect(0,0,512,512);
+  const r = 28, h = r*Math.sqrt(3);
+  ctx.strokeStyle='rgba(40,80,160,0.45)'; ctx.lineWidth=1;
+  for (let row=-1; row<512/h+2; row++) {
+    for (let col=-1; col<512/(r*2.5)+2; col++) {
+      const cx = col*r*3 + (row%2)*r*1.5;
+      const cy = row*h;
+      ctx.beginPath();
+      for (let i=0;i<6;i++){
+        const a=Math.PI/180*(60*i-30);
+        i===0?ctx.moveTo(cx+r*Math.cos(a),cy+r*Math.sin(a)):ctx.lineTo(cx+r*Math.cos(a),cy+r*Math.sin(a));
+      }
+      ctx.closePath(); ctx.stroke();
+    }
+  }
+  return new THREE.CanvasTexture(cv);
+}
+
+const floorTex = makeHexFloorTexture();
+floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+floorTex.repeat.set(5,5);
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60, 1, 1),
+  new THREE.MeshStandardMaterial({ map:floorTex, roughness:0.9, metalness:0.1, color:0xffffff })
+);
+floor.rotation.x = -Math.PI/2; floor.receiveShadow = true;
+scene.add(floor);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// WORLD — ENVIRONMENT
+// ═══════════════════════════════════════════════════════════════════════════
+const glowItems=[], bobItems=[], spinItems=[];
+
+function addGlow(mat, base, speed){ glowItems.push({mat,base,speed}); }
+function addGlowLight(light, base, speed){ glowItems.push({light,base,speed}); }
+function addBob(mesh, baseY, amp, speed){ bobItems.push({mesh,baseY,amp,speed}); }
+function addSpin(obj, axis='y', speed=0.5){ spinItems.push({obj,axis,speed}); }
+
+// Distant mountains / silhouettes
+const mtnMat = new THREE.MeshStandardMaterial({color:0x060610,roughness:1,metalness:0});
+[[25,6,0,25],[-25,8,0,20],[0,5,-28,30],[18,7,-22,18],[-18,6,22,15]].forEach(([x,h,z,w])=>{
+  const m=new THREE.Mesh(new THREE.ConeGeometry(w,h*2,6),mtnMat);
+  m.position.set(x,0,z); scene.add(m);
+});
+
+// Monolith ring
+for(let i=0;i<10;i++){
+  const a=i/10*Math.PI*2, r=16+Math.random()*2;
+  const h=2.5+Math.random()*4, w=0.4+Math.random()*0.4;
+  const col=new THREE.Color().setHSL(0.6+Math.random()*0.2,0.6,0.15);
+  const eMat=new THREE.MeshStandardMaterial({
+    color:col, emissive:col, emissiveIntensity:0.2, roughness:0.7, metalness:0.3
+  });
+  const mono=new THREE.Mesh(new THREE.BoxGeometry(w,h,w*0.7),eMat);
+  mono.position.set(Math.cos(a)*r,h/2,Math.sin(a)*r);
+  mono.rotation.y=a+Math.random()*0.3; mono.castShadow=true;
+  scene.add(mono);
+  addGlow(eMat,0.2,0.3+Math.random()*0.4);
+}
+
+// Corner towers
+const PCOLS=[0x4488ff,0xff4488,0x44ff99,0xffcc44];
+[[-8,-8],[8,-8],[-8,8],[8,8]].forEach(([px,pz],i)=>{
+  const c=PCOLS[i];
+  const platMat=new THREE.MeshStandardMaterial({color:0x0d0d2a,metalness:0.6,roughness:0.4});
+  const plat=new THREE.Mesh(new THREE.BoxGeometry(3.5,0.3,3.5),platMat);
+  plat.position.set(px,0.15,pz); plat.castShadow=plat.receiveShadow=true; scene.add(plat);
+
+  const pilMat=new THREE.MeshStandardMaterial({color:c,emissive:new THREE.Color(c),emissiveIntensity:0.5,metalness:0.8,roughness:0.2});
+  const pil=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,5,8),pilMat);
+  pil.position.set(px,2.65,pz); scene.add(pil); addGlow(pilMat,0.5,0.7+i*0.2);
+
+  const orbMat=new THREE.MeshStandardMaterial({color:c,emissive:new THREE.Color(c),emissiveIntensity:1,roughness:0.05,metalness:0.2});
+  const orb=new THREE.Mesh(new THREE.SphereGeometry(0.16,16,16),orbMat);
+  orb.position.set(px,5.4,pz); scene.add(orb);
+  addGlow(orbMat,0.9,1.1+i*0.15); addBob(orb,5.4,0.22,0.6+i*0.12);
+
+  const pl=new THREE.PointLight(c,3,9);
+  pl.position.set(px,5.5,pz); scene.add(pl);
+  addGlowLight(pl,3,0.8+i*0.18);
+
+  // Floating rings around each pillar
+  [1.8,2.8].forEach((ry,ri)=>{
+    const rMat=new THREE.MeshStandardMaterial({color:c,emissive:new THREE.Color(c),emissiveIntensity:0.6});
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(0.5+ri*0.15,0.012,6,48),rMat);
+    ring.position.set(px,ry,pz);
+    ring.rotation.x=Math.PI/2+(ri*0.4); scene.add(ring);
+    addGlow(rMat,0.5,1.2+ri*0.4+i*0.1); addSpin(ring,'y',0.4+ri*0.3);
+  });
+});
+
+// Central obelisk
+const cObMat=new THREE.MeshStandardMaterial({color:0x111133,metalness:0.8,roughness:0.2,emissive:new THREE.Color(0x112266),emissiveIntensity:0.3});
+const cOb=new THREE.Mesh(new THREE.OctahedronGeometry(0.5,0),cObMat);
+cOb.position.set(0,4,0); scene.add(cOb);
+addGlow(cObMat,0.3,0.4); addBob(cOb,4,0.4,0.5); addSpin(cOb,'y',0.3);
+
+const cBase=new THREE.Mesh(new THREE.CylinderGeometry(0.8,1.2,0.15,12),
+  new THREE.MeshStandardMaterial({color:0x112244,metalness:0.7,roughness:0.3,emissive:new THREE.Color(0x223388),emissiveIntensity:0.5}));
+cBase.position.set(0,0.075,0); scene.add(cBase);
+
+const cLight=new THREE.PointLight(0x4488ff,4,12); cLight.position.set(0,4,0); scene.add(cLight);
+addGlowLight(cLight,4,0.5);
+
+// Floating crystal shards
+for(let i=0;i<12;i++){
+  const a=i/12*Math.PI*2, r=6+Math.random()*3;
+  const c=new THREE.Color().setHSL(0.55+Math.random()*0.15,0.9,0.5);
+  const cMat=new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:0.5,transparent:true,opacity:0.7,roughness:0.1});
+  const crystal=new THREE.Mesh(new THREE.OctahedronGeometry(0.08+Math.random()*0.1,0),cMat);
+  crystal.position.set(Math.cos(a)*r,1.5+Math.random()*2,Math.sin(a)*r);
+  scene.add(crystal);
+  addGlow(cMat,0.5,1+Math.random()); addBob(crystal,crystal.position.y,0.3,0.4+Math.random()*0.4); addSpin(crystal,'y',0.6+Math.random());
+}
+
+// Ground energy lines
+for(let i=0;i<6;i++){
+  const a=i/6*Math.PI*2;
+  const lMat=new THREE.MeshStandardMaterial({color:0x4488ff,emissive:new THREE.Color(0x4488ff),emissiveIntensity:0.8,transparent:true,opacity:0.4});
+  const line=new THREE.Mesh(new THREE.PlaneGeometry(10,0.04),lMat);
+  line.rotation.x=-Math.PI/2; line.rotation.z=a; line.position.y=0.01;
+  scene.add(line); addGlow(lMat,0.8,0.5+i*0.12);
+}
+
+// Stars
+{
+  const v=[];
+  for(let i=0;i<3000;i++){const t=Math.random()*Math.PI*2,p=Math.acos(2*Math.random()-1),r=100+Math.random()*80;v.push(r*Math.sin(p)*Math.cos(t),r*Math.cos(p),r*Math.sin(p)*Math.sin(t));}
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+  scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xaaccff,size:0.28,sizeAttenuation:true,transparent:true,opacity:0.8})));
+}
+
+// Particle system (ambient dust)
+const PDUST=600;
+const dustGeo=new THREE.BufferGeometry();
+const dustPos=new Float32Array(PDUST*3);
+const dustData=[];
+for(let i=0;i<PDUST;i++){
+  const x=(Math.random()-0.5)*30, y=Math.random()*6, z=(Math.random()-0.5)*30;
+  dustPos[i*3]=x; dustPos[i*3+1]=y; dustPos[i*3+2]=z;
+  dustData.push({baseX:x,baseZ:z,speed:0.2+Math.random()*0.5,phase:Math.random()*Math.PI*2,amp:0.3+Math.random()*0.3});
+}
+dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPos,3));
+const dustMesh=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0x4488aa,size:0.04,sizeAttenuation:true,transparent:true,opacity:0.5}));
+scene.add(dustMesh);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TUTORIAL OBJECTS
+// ═══════════════════════════════════════════════════════════════════════════
+// Pedestal for tutorial cube
+const pedMat=new THREE.MeshStandardMaterial({color:0x112244,metalness:0.7,roughness:0.3,emissive:new THREE.Color(0x223388),emissiveIntensity:0.4});
+const ped1=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.4,0.1,12),pedMat);
+const ped2=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.3,0.5,12),pedMat);
+const ped3=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.06,0.5),pedMat);
+ped1.position.set(0,0.05,-3); ped2.position.set(0,0.3,-3); ped3.position.set(0,0.58,-3);
+[ped1,ped2,ped3].forEach(p=>{p.castShadow=p.receiveShadow=true;scene.add(p);});
+const pedLight=new THREE.PointLight(0x4488ff,2,3); pedLight.position.set(0,1.5,-3); scene.add(pedLight);
+addGlowLight(pedLight,2,0.9);
+
+// Tutorial cube (special, tracked by story)
+const tutCubeMat=new THREE.MeshStandardMaterial({color:0x44aaff,emissive:new THREE.Color(0x2266cc),emissiveIntensity:0.8,metalness:0.3,roughness:0.2});
+const tutCubeMesh=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.28,0.28),tutCubeMat);
+tutCubeMesh.position.set(0,0.75,-3); tutCubeMesh.castShadow=tutCubeMesh.receiveShadow=true;
+scene.add(tutCubeMesh); addGlow(tutCubeMat,0.8,1.5); addSpin(tutCubeMesh,'y',0.6);
+
+// Tutorial cube physics object
+const tutCubeObj={mesh:tutCubeMesh,vel:new THREE.Vector3(),angVel:new THREE.Vector3(),onGround:false,r:0.14,isTutorial:true};
+
+// Arrow indicator above tutorial cube
+const arrowGroup=new THREE.Group(); arrowGroup.position.set(0,1.3,-3); scene.add(arrowGroup);
+const arrMat=new THREE.MeshStandardMaterial({color:0xffdd44,emissive:new THREE.Color(0xffaa00),emissiveIntensity:1});
+const arrShaft=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.025,0.3,6),arrMat);
+const arrHead=new THREE.Mesh(new THREE.ConeGeometry(0.07,0.18,8),arrMat);
+arrShaft.position.y=0.05; arrHead.position.y=-0.15; arrHead.rotation.z=Math.PI;
+arrowGroup.add(arrShaft,arrHead); addBob(arrowGroup,1.3,0.18,2);
+
+// Target ring for throw challenge
+const ringGroup2=new THREE.Group(); ringGroup2.position.set(0,2.0,-8); scene.add(ringGroup2);
+const ringMat=new THREE.MeshStandardMaterial({color:0xffdd44,emissive:new THREE.Color(0xffaa00),emissiveIntensity:0.6,metalness:0.3,roughness:0.3});
+const targetRing=new THREE.Mesh(new THREE.TorusGeometry(0.75,0.06,10,60),ringMat);
+ringGroup2.add(targetRing); scene.add(ringGroup2);
+addGlow(ringMat,0.6,1.2); addSpin(ringGroup2,'y',0.15);
+const ringLight=new THREE.PointLight(0xffcc44,2,4); ringLight.position.set(0,2,-8); scene.add(ringLight);
+addGlowLight(ringLight,2,1.0);
+ringGroup2.visible=false;
+
+// Particle burst pool
+const bursts=[];
+function spawnBurst(pos,col=0xffdd44,count=40){
+  const g=new THREE.BufferGeometry();
+  const p=new Float32Array(count*3);
+  const v=[];
+  for(let i=0;i<count;i++){
+    const dir=new THREE.Vector3((Math.random()-0.5)*2,(Math.random()-0.5)*2,(Math.random()-0.5)*2).normalize().multiplyScalar(0.05+Math.random()*0.08);
+    v.push(dir); p[i*3]=pos.x;p[i*3+1]=pos.y;p[i*3+2]=pos.z;
+  }
+  g.setAttribute('position',new THREE.BufferAttribute(p,3));
+  const pts=new THREE.Points(g,new THREE.PointsMaterial({color:col,size:0.07,transparent:true,opacity:1}));
+  scene.add(pts); bursts.push({pts,vels:v,life:1});
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// GAME STATE & STORY
+// ═══════════════════════════════════════════════════════════════════════════
+const PHASE={MENU:0,INTRO:1,GRAB:2,THROW:3,BUILD:4,FREE:5};
+let phase=PHASE.MENU;
+let playing=false;
+let storyStep=0;
+let tutCubeGrabbed=false;
+let tutCubeThrown=false;
+let ringHit=false;
+let prevTutZ=tutCubeMesh.position.z;
+let spawnCount=0;
+let spawnGoal=4;
+let storyTimer=0;
+let waitingInput=false;
+let locked=false;
+
+const STORY_BEATS=[
+  // INTRO
+  {speaker:'◈  SYSTEM',text:'Initializing Sandbox Protocol...',prompt:'',wait:1.8,next:'auto'},
+  {speaker:'◈  SYSTEM',text:'Welcome, Architect. This simulation was constructed for your training.',prompt:'',wait:2.5,next:'auto'},
+  {speaker:'◈  SYSTEM',text:'You have the power to shape physical reality. But first — you must understand it.',prompt:'Press any key or trigger to continue.',wait:0,next:'input'},
+  // GRAB
+  {speaker:'◈  MISSION CONTROL',text:'A cube has been placed before you. It awaits your hand.',obj:'OBJECTIVE: Grab the glowing blue cube',prompt:'Approach and RIGHT-CLICK it (or press Trigger in VR)',wait:0,next:'grab'},
+  // THROW
+  {speaker:'◈  MISSION CONTROL',text:'Good. You feel its weight. Objects in this world obey the laws of physics.',prompt:'',wait:1.5,next:'auto'},
+  {speaker:'◈  MISSION CONTROL',text:'Now — a test of force. A ring has appeared ahead.',obj:'OBJECTIVE: Throw the cube through the RING',prompt:'RIGHT-CLICK to release and throw (aim at the ring)',wait:0,next:'ring'},
+  // BUILD
+  {speaker:'◈  SYSTEM',text:'Impressive. The ring records your mastery of kinetics.',prompt:'',wait:1.5,next:'auto'},
+  {speaker:'◈  SYSTEM',text:'The simulation is expanding. You may now create new objects.',obj:`OBJECTIVE: Spawn ${spawnGoal} objects`,prompt:'LEFT-CLICK to spawn. Scroll to change shapes.',wait:0,next:'spawn'},
+  // FREE
+  {speaker:'◈  SYSTEM',text:'Construction logged. You have demonstrated the core protocols.',prompt:'',wait:1.5,next:'auto'},
+  {speaker:'◈  SYSTEM',text:'SANDBOX UNLOCKED. This world is now yours to shape freely. Build. Destroy. Experiment.',obj:'SANDBOX MODE ACTIVE',prompt:'All shapes unlocked. R to reset. ESC to menu.',wait:0,next:'free'},
+];
+
+function showBeat(idx){
+  storyStep=idx;
+  if(idx>=STORY_BEATS.length)return;
+  const b=STORY_BEATS[idx];
+  document.getElementById('story-speaker').textContent=b.speaker||'◈  SYSTEM';
+  typeText('story-text',b.text,()=>{});
+  const objEl=document.getElementById('story-obj');
+  if(b.obj){objEl.textContent=b.obj;objEl.style.display='block';}
+  else objEl.style.display='none';
+  document.getElementById('story-prompt').textContent=b.prompt||'';
+  document.getElementById('story').style.opacity='1';
+  waitingInput=false;
+  if(b.wait>0){storyTimer=b.wait;}
+  else if(b.next==='input'){waitingInput=true;}
+}
+
+function advanceStory(){
+  if(!playing)return;
+  const b=STORY_BEATS[storyStep];
+  if(!b)return;
+  const ni=storyStep+1;
+  if(ni>=STORY_BEATS.length){enterFreeMode();return;}
+  const nb=STORY_BEATS[ni];
+  // set up next phase trigger
+  if(nb.next==='grab'){phase=PHASE.GRAB;showBeat(ni);}
+  else if(nb.next==='ring'){phase=PHASE.THROW;ringGroup2.visible=true;showBeat(ni);}
+  else if(nb.next==='spawn'){phase=PHASE.BUILD;document.getElementById('shape-pill').textContent='BOX';document.getElementById('hud').style.opacity='1';showBeat(ni);}
+  else if(nb.next==='free'){enterFreeMode();}
+  else{showBeat(ni);}
+}
+
+function enterFreeMode(){
+  phase=PHASE.FREE;
+  showBeat(STORY_BEATS.length-1);
+  document.getElementById('hud').style.opacity='1';
+  document.getElementById('xhair').style.display=locked?'block':'none';
+  splash('SANDBOX UNLOCKED','The simulation is yours.');
+  playComplete();
+}
+
+function storyTick(dt){
+  if(!playing||phase===PHASE.MENU||phase===PHASE.FREE)return;
+  if(storyTimer>0){
+    storyTimer-=dt;
+    if(storyTimer<=0){storyTimer=0;advanceStory();}
+  }
+  if(phase===PHASE.GRAB&&tutCubeGrabbed&&!tutCubeThrown){
+    tutCubeThrown=true; // used as "grabbed" flag
+    setTimeout(()=>advanceStory(),600);
+  }
+  if(phase===PHASE.THROW){
+    // check if tutorial cube passed through ring
+    const cp=tutCubeMesh.position;
+    const rp=new THREE.Vector3(0,2.0,-8);
+    const dz=cp.z-rp.z;
+    if(!ringHit&&prevTutZ>rp.z+0.1&&cp.z<rp.z){
+      const dx=cp.x-rp.x, dy=cp.y-rp.y;
+      if(Math.sqrt(dx*dx+dy*dy)<0.85){
+        ringHit=true;
+        spawnBurst(cp.clone(),0xffdd44,50);
+        playSuccess();
+        splash('DIRECT HIT!','The ring shattered.');
+        ringLight.color.set(0x44ff88); ringMat.color.set(0x44ff88); ringMat.emissive.set(0x44ff88);
+        setTimeout(()=>{ringGroup2.visible=false;advanceStory();},1200);
+      }
+    }
+    prevTutZ=cp.z;
+  }
+  if(phase===PHASE.BUILD){
+    document.getElementById('story-obj').textContent=`OBJECTIVE: Spawn objects — ${spawnCount}/${spawnGoal}`;
+    if(spawnCount>=spawnGoal){phase=PHASE.FREE-1;setTimeout(()=>advanceStory(),800);}
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PHYSICS OBJECTS
+// ═══════════════════════════════════════════════════════════════════════════
+const SHAPES=['BOX','SPHERE','CYLINDER','CONE','TORUS','OCTAHEDRON'];
+const COLORS=[0xff4444,0x44aaff,0x44ff88,0xffdd44,0xff44dd,0x44ffee,0xff8844,0xcc44ff];
+let shapeIdx=0;
+let grabbed=null; // either a physics obj or the tutCubeObj
+
+const objects=[tutCubeObj]; // tutorial cube is index 0
+
+function makeGeo(shape,s){
+  if(shape==='BOX')        return new THREE.BoxGeometry(s,s,s);
+  if(shape==='SPHERE')     return new THREE.SphereGeometry(s*.55,14,14);
+  if(shape==='CYLINDER')   return new THREE.CylinderGeometry(s*.45,s*.45,s,10);
+  if(shape==='CONE')       return new THREE.ConeGeometry(s*.5,s*1.2,10);
+  if(shape==='TORUS')      return new THREE.TorusGeometry(s*.45,s*.14,7,22);
+  if(shape==='OCTAHEDRON') return new THREE.OctahedronGeometry(s*.6);
+}
+
+function spawnObj(pos,vel){
+  if(objects.length>=62){const old=objects.splice(1,1)[0];if(old&&!old.isTutorial){scene.remove(old.mesh);old.mesh.geometry.dispose();old.mesh.material.dispose();}}
+  const color=COLORS[Math.floor(Math.random()*COLORS.length)];
+  const s=0.12+Math.random()*0.18;
+  const mat=new THREE.MeshStandardMaterial({color,emissive:new THREE.Color(color),emissiveIntensity:0.06,metalness:0.2+Math.random()*.4,roughness:0.3+Math.random()*.4});
+  const mesh=new THREE.Mesh(makeGeo(SHAPES[shapeIdx],s),mat);
+  mesh.position.set(pos.x,pos.y,pos.z); mesh.castShadow=mesh.receiveShadow=true;
+  scene.add(mesh);
+  const obj={mesh,vel:new THREE.Vector3(vel.x,vel.y,vel.z),angVel:new THREE.Vector3((Math.random()-.5)*4,(Math.random()-.5)*4,(Math.random()-.5)*4),onGround:false,r:s*.55};
+  objects.push(obj);
+  document.getElementById('obj-n').textContent=objects.length;
+  playSpawn();
+  if(phase===PHASE.BUILD){spawnCount++;spawnBurst(pos.clone(),color,20);}
+  return obj;
+}
+
+function resetWorld(){
+  // Remove all except tutorial cube
+  for(let i=objects.length-1;i>0;i--){const o=objects[i];scene.remove(o.mesh);o.mesh.geometry.dispose();o.mesh.material.dispose();}
+  objects.length=1;
+  grabbed=null;
+  spawnCount=0;
+  document.getElementById('obj-n').textContent=1;
+  document.getElementById('grab-lbl').textContent='-';
+  // Reset tutorial cube
+  tutCubeMesh.position.set(0,0.75,-3);
+  tutCubeObj.vel.set(0,0,0); tutCubeObj.angVel.set(0,0,0); tutCubeObj.onGround=false;
+  toast('WORLD RESET');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PHYSICS TICK
+// ═══════════════════════════════════════════════════════════════════════════
+function physicsTick(dt){
+  for(const obj of objects){
+    if(obj===grabbed)continue;
+    const m=obj.mesh;
+    obj.vel.y+=-14*dt;
+    m.position.x+=obj.vel.x*dt;
+    m.position.y+=obj.vel.y*dt;
+    m.position.z+=obj.vel.z*dt;
+    if(m.position.y-obj.r<0){
+      m.position.y=obj.r;
+      obj.vel.y*=-0.38; obj.vel.x*=0.76; obj.vel.z*=0.76;
+      obj.angVel.multiplyScalar(0.72);
+      if(Math.abs(obj.vel.y)<0.18){obj.vel.y=0;obj.onGround=true;}
+    }else obj.onGround=false;
+    if(m.position.x>16){m.position.x=16;obj.vel.x*=-0.5;}
+    if(m.position.x<-16){m.position.x=-16;obj.vel.x*=-0.5;}
+    if(m.position.z>16){m.position.z=16;obj.vel.z*=-0.5;}
+    if(m.position.z<-16){m.position.z=-16;obj.vel.z*=-0.5;}
+    if(m.position.y>14){m.position.y=14;obj.vel.y*=-0.3;}
+    m.rotation.x+=obj.angVel.x*dt;
+    m.rotation.y+=obj.angVel.y*dt;
+    m.rotation.z+=obj.angVel.z*dt;
+    if(obj.onGround)obj.angVel.multiplyScalar(0.93);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PLAYER MOVEMENT (DESKTOP)
+// ═══════════════════════════════════════════════════════════════════════════
+const _fwd=new THREE.Vector3(),_right=new THREE.Vector3(),_move=new THREE.Vector3();
+const _up=new THREE.Vector3(0,1,0),_euler=new THREE.Euler(0,0,0,'YXZ');
+let yaw=0,pitch=0,playerVY=0,onGround=true;
+const keys={};
+
+function desktopMoveTick(dt){
+  if(!playing||renderer.xr.isPresenting)return;
+  _euler.set(pitch,yaw,0);
+  camera.quaternion.setFromEuler(_euler);
+  camera.getWorldDirection(_fwd); _fwd.y=0; _fwd.normalize();
+  _right.crossVectors(_fwd,_up);
+  _move.set(0,0,0);
+  if(keys['KeyW']||keys['ArrowUp'])    _move.addScaledVector(_fwd,  1);
+  if(keys['KeyS']||keys['ArrowDown'])  _move.addScaledVector(_fwd, -1);
+  if(keys['KeyA']||keys['ArrowLeft'])  _move.addScaledVector(_right,-1);
+  if(keys['KeyD']||keys['ArrowRight']) _move.addScaledVector(_right, 1);
+  if(_move.lengthSq()>0)_move.normalize();
+  rig.position.x+=_move.x*6*dt;
+  rig.position.z+=_move.z*6*dt;
+  playerVY+=-14*dt; rig.position.y+=playerVY*dt;
+  if(rig.position.y<0){rig.position.y=0;playerVY=0;onGround=true;}else onGround=false;
+  rig.position.x=Math.max(-15,Math.min(15,rig.position.x));
+  rig.position.z=Math.max(-15,Math.min(15,rig.position.z));
+  if(grabbed){
+    const wp=new THREE.Vector3();
+    camera.getWorldPosition(wp);
+    const wd=new THREE.Vector3();
+    camera.getWorldDirection(wd);
+    const t=wp.clone().addScaledVector(wd,2.4);
+    grabbed.mesh.position.lerp(t,0.2);
+    grabbed.vel.set(0,0,0);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// VR CONTROLLERS
+// ═══════════════════════════════════════════════════════════════════════════
+const ctrlR=renderer.xr.getController(0);
+const ctrlL=renderer.xr.getController(1);
+rig.add(ctrlR); rig.add(ctrlL);
+
+// Controller visuals
+function makeCtrlMesh(col){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.BoxGeometry(0.035,0.035,0.11),new THREE.MeshStandardMaterial({color:0x222233,metalness:0.7,roughness:0.3}));
+  body.position.set(0,0,-0.03);
+  const tip=new THREE.Mesh(new THREE.SphereGeometry(0.01,8,8),new THREE.MeshStandardMaterial({color:col,emissive:new THREE.Color(col),emissiveIntensity:1}));
+  tip.position.set(0,0,-0.09);
+  // Laser
+  const lg=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-4)]);
+  const laser=new THREE.Line(lg,new THREE.LineBasicMaterial({color:col,transparent:true,opacity:0.35}));
+  g.add(body,tip,laser);
+  return g;
+}
+ctrlR.add(makeCtrlMesh(0x4488ff));
+ctrlL.add(makeCtrlMesh(0xff4488));
+
+const ctrlRVel=new THREE.Vector3(),ctrlLVel=new THREE.Vector3();
+const ctrlRPrev=new THREE.Vector3(),ctrlLPrev=new THREE.Vector3();
+let vrGrabbedR=null,vrGrabbedL=null;
+
+function findNearCtrl(ctrl){
+  const wp=new THREE.Vector3(); ctrl.getWorldPosition(wp);
+  let nearest=null,minD=0.35;
+  for(const obj of objects){
+    const op=new THREE.Vector3(); obj.mesh.getWorldPosition(op);
+    const d=wp.distanceTo(op); if(d<minD){minD=d;nearest=obj;}
+  }
+  return nearest;
+}
+
+ctrlR.addEventListener('selectstart',()=>{
+  const wp=new THREE.Vector3(); ctrlR.getWorldPosition(wp);
+  const n=findNearCtrl(ctrlR);
+  if(n){vrGrabbedR=n;n.vel.set(0,0,0);grabbed=n;document.getElementById('grab-lbl').textContent='●';playGrab();if(n.isTutorial)tutCubeGrabbed=true;}
+  else{
+    const wd=new THREE.Vector3(0,0,-1).applyQuaternion(ctrlR.quaternion);
+    const wp2=new THREE.Vector3(); ctrlR.getWorldPosition(wp2);
+    const pos=wp2.addScaledVector(wd,0.4); pos.y=Math.max(pos.y,0.15);
+    const v=wd.clone().multiplyScalar(10); v.y+=2;
+    spawnObj(pos,v);
+  }
+});
+ctrlR.addEventListener('selectend',()=>{
+  if(vrGrabbedR){
+    vrGrabbedR.vel.copy(ctrlRVel).multiplyScalar(1.5);
+    vrGrabbedR.angVel.set((Math.random()-.5)*5,(Math.random()-.5)*5,(Math.random()-.5)*5);
+    vrGrabbedR=null; grabbed=null; document.getElementById('grab-lbl').textContent='-';
+  }
+});
+ctrlL.addEventListener('selectstart',()=>{
+  const n=findNearCtrl(ctrlL);
+  if(n){vrGrabbedL=n;n.vel.set(0,0,0);if(n.isTutorial)tutCubeGrabbed=true;playGrab();}
+  else{
+    const wd=new THREE.Vector3(0,0,-1).applyQuaternion(ctrlL.quaternion);
+    const wp=new THREE.Vector3(); ctrlL.getWorldPosition(wp);
+    const pos=wp.addScaledVector(wd,0.4); pos.y=Math.max(pos.y,0.15);
+    const v=wd.clone().multiplyScalar(10); v.y+=2;
+    spawnObj(pos,v);
+  }
+});
+ctrlL.addEventListener('selectend',()=>{
+  if(vrGrabbedL){vrGrabbedL.vel.copy(ctrlLVel).multiplyScalar(1.5);vrGrabbedL.angVel.set((Math.random()-.5)*5,(Math.random()-.5)*5,(Math.random()-.5)*5);vrGrabbedL=null;}
+});
+
+function vrTick(dt){
+  // Track controller velocity
+  const rwp=new THREE.Vector3(); ctrlR.getWorldPosition(rwp);
+  if(dt>0)ctrlRVel.copy(rwp).sub(ctrlRPrev).divideScalar(dt);
+  ctrlRPrev.copy(rwp);
+  const lwp=new THREE.Vector3(); ctrlL.getWorldPosition(lwp);
+  if(dt>0)ctrlLVel.copy(lwp).sub(ctrlLPrev).divideScalar(dt);
+  ctrlLPrev.copy(lwp);
+
+  // Carry grabbed
+  [vrGrabbedR,vrGrabbedL].forEach((obj,i)=>{
+    if(!obj)return;
+    const ctrl=i===0?ctrlR:ctrlL;
+    const wp=new THREE.Vector3(); ctrl.getWorldPosition(wp);
+    const wd=new THREE.Vector3(0,0,-0.15).applyQuaternion(ctrl.quaternion);
+    obj.mesh.position.copy(wp.add(wd));
+    obj.vel.set(0,0,0);
+  });
+
+  // Thumbstick locomotion (left controller)
+  const session=renderer.xr.getSession();
+  if(!session)return;
+  for(const src of session.inputSources){
+    if(!src.gamepad||src.gamepad.axes.length<4)continue;
+    const axes=src.gamepad.axes;
+    if(src.handedness==='left'){
+      const mx=axes[2],mz=axes[3];
+      if(Math.abs(mx)>0.15||Math.abs(mz)>0.15){
+        const camFwd=new THREE.Vector3(); camera.getWorldDirection(camFwd); camFwd.y=0; camFwd.normalize();
+        const camRt=new THREE.Vector3().crossVectors(camFwd,_up);
+        rig.position.addScaledVector(camFwd,-mz*4*dt);
+        rig.position.addScaledVector(camRt,mx*4*dt);
+        rig.position.x=Math.max(-15,Math.min(15,rig.position.x));
+        rig.position.z=Math.max(-15,Math.min(15,rig.position.z));
+      }
+    }
+    if(src.handedness==='right'){
+      // snap turn on right stick
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DESKTOP GRAB / RAYCASTER
+// ═══════════════════════════════════════════════════════════════════════════
+const ray=new THREE.Raycaster();
+function getAimed(){
+  ray.setFromCamera(new THREE.Vector2(0,0),camera);
+  const meshes=objects.map(o=>o.mesh);
+  const hits=ray.intersectObjects(meshes);
+  if(hits.length&&hits[0].distance<5)return objects.find(o=>o.mesh===hits[0].object);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ANIMATION TICK
+// ═══════════════════════════════════════════════════════════════════════════
+function animTick(t){
+  for(const g of glowItems){const v=g.base+Math.sin(t*g.speed)*g.base*.45;if(g.light)g.light.intensity=v;else g.mat.emissiveIntensity=v;}
+  for(const b of bobItems)b.mesh.position.y=b.baseY+Math.sin(t*b.speed)*b.amp;
+  for(const s of spinItems)s.obj.rotation[s.axis]+=s.speed*(1/60);
+  // Dust particles
+  const dp=dustGeo.attributes.position;
+  for(let i=0;i<PDUST;i++){
+    const d=dustData[i];
+    dp.setY(i,Math.sin(t*d.speed+d.phase)*d.amp+1.5+Math.random()*0.01);
+    dp.setX(i,d.baseX+Math.sin(t*d.speed*0.5+d.phase)*0.5);
+  }
+  dp.needsUpdate=true;
+  // Bursts
+  for(let i=bursts.length-1;i>=0;i--){
+    const b=bursts[i]; b.life-=0.03;
+    if(b.life<=0){scene.remove(b.pts);bursts.splice(i,1);continue;}
+    const bp=b.pts.geometry.attributes.position;
+    b.pts.material.opacity=b.life;
+    for(let j=0;j<b.vels.length;j++){
+      bp.setXYZ(j,bp.getX(j)+b.vels[j].x,bp.getY(j)+b.vels[j].y+0.001,bp.getZ(j)+b.vels[j].z);
+    }
+    bp.needsUpdate=true;
+  }
+  // Tutorial cube glow pulse
+  tutCubeMat.emissiveIntensity=0.6+Math.sin(t*2)*0.4;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MAIN LOOP
+// ═══════════════════════════════════════════════════════════════════════════
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),0.05);
+  const t=clock.getElapsedTime();
+  desktopMoveTick(dt);
+  if(renderer.xr.isPresenting)vrTick(dt);
+  physicsTick(dt);
+  animTick(t);
+  storyTick(dt);
+  renderer.render(scene,camera);
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// INPUT
+// ═══════════════════════════════════════════════════════════════════════════
+window.addEventListener('keydown',e=>{
+  keys[e.code]=true;
+  if(waitingInput&&playing){advanceStory();return;}
+  if(!playing)return;
+  if(e.code==='Space'){e.preventDefault();if(onGround){playerVY=5.5;onGround=false;}}
+  if(e.code==='KeyR')resetWorld();
+  if(e.code==='Escape')showMenu();
+  const sm={Digit1:0,Digit2:1,Digit3:2,Digit4:3,Digit5:4,Digit6:5};
+  if(sm[e.code]!==undefined&&phase===PHASE.FREE)setShape(sm[e.code]);
+});
+window.addEventListener('keyup',e=>{keys[e.code]=false;});
+
+window.addEventListener('mousemove',e=>{
+  if(!playing||!locked)return;
+  yaw-=e.movementX*0.002; pitch-=e.movementY*0.002;
+  pitch=Math.max(-1.4,Math.min(1.4,pitch));
+});
+window.addEventListener('wheel',e=>{
+  if(!playing||phase<PHASE.BUILD)return;
+  shapeIdx=(shapeIdx+(e.deltaY>0?1:-1)+SHAPES.length)%SHAPES.length;
+  document.getElementById('shape-pill').textContent=SHAPES[shapeIdx];
+  toast(SHAPES[shapeIdx]);
+},{passive:true});
+
+canvas.addEventListener('mousedown',e=>{
+  if(!playing)return;
+  if(!locked){canvas.requestPointerLock();return;}
+  if(waitingInput){advanceStory();return;}
+  if(e.button===0){
+    // spawn only in build/free phase
+    if(phase===PHASE.BUILD||phase===PHASE.FREE){
+      const wd=new THREE.Vector3(); camera.getWorldDirection(wd);
+      const wp=new THREE.Vector3(); camera.getWorldPosition(wp);
+      const pos=wp.clone().addScaledVector(wd,0.6); pos.y=Math.max(pos.y,0.15);
+      const vel=wd.clone().multiplyScalar(12+Math.random()*4); vel.y+=3;
+      spawnObj(pos,vel);
+    }
+  }
+  if(e.button===2){
+    e.preventDefault();
+    if(grabbed){
+      const wd=new THREE.Vector3(); camera.getWorldDirection(wd);
+      grabbed.vel.set(wd.x*14,wd.y*14,wd.z*14);
+      grabbed.angVel.set((Math.random()-.5)*7,(Math.random()-.5)*7,(Math.random()-.5)*7);
+      grabbed=null; document.getElementById('grab-lbl').textContent='-';
+    } else {
+      const a=getAimed();
+      if(a){
+        grabbed=a; a.vel.set(0,0,0); document.getElementById('grab-lbl').textContent='●';
+        playGrab();
+        if(a.isTutorial&&phase===PHASE.GRAB)tutCubeGrabbed=true;
+      }
+    }
+  }
+});
+window.addEventListener('contextmenu',e=>e.preventDefault());
+
+document.addEventListener('pointerlockchange',()=>{
+  locked=document.pointerLockElement===canvas;
+  if(playing){
+    document.getElementById('xhair').style.display=(locked&&phase===PHASE.FREE)?'block':'none';
+    if(!locked)toast('CLICK SCREEN TO CAPTURE MOUSE');
+  }
+});
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// VR BUTTON
+// ═══════════════════════════════════════════════════════════════════════════
+if(navigator.xr){
+  navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
+    if(!ok)return;
+    const btn=document.getElementById('btn-vr'); btn.style.display='block';
+    let sess=null;
+    btn.onclick=()=>{
+      if(sess){sess.end();return;}
+      navigator.xr.requestSession('immersive-vr',{
+        optionalFeatures:['local-floor','bounded-floor','dom-overlay'],
+        domOverlay:{root:document.body}
+      }).then(s=>{
+        sess=s; renderer.xr.setSession(s);
+        s.addEventListener('end',()=>{sess=null;});
+        startPlay();
+      }).catch(err=>toast('VR ERROR: '+err.message));
+    };
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// UI HELPERS
+// ═══════════════════════════════════════════════════════════════════════════
+function setShape(i){shapeIdx=i;document.getElementById('shape-pill').textContent=SHAPES[i];toast(SHAPES[i]);}
+
+let _tt;
+function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.style.opacity='1';clearTimeout(_tt);_tt=setTimeout(()=>{el.style.opacity='0';},2200);}
+
+function typeText(id,text,cb){
+  const el=document.getElementById(id); el.textContent='';
+  let i=0;
+  const iv=setInterval(()=>{
+    el.textContent+=text[i++];
+    if(i>=text.length){clearInterval(iv);if(cb)cb();}
+  },28);
+}
+
+let splashTimer=null;
+function splash(title,sub=''){
+  document.getElementById('splash-title').textContent=title;
+  document.getElementById('splash-sub').textContent=sub;
+  document.getElementById('splash').style.opacity='1';
+  clearTimeout(splashTimer);
+  splashTimer=setTimeout(()=>{document.getElementById('splash').style.opacity='0';},2500);
+}
+
+function showMenu(){
+  playing=false;
+  document.getElementById('screen-start').style.opacity='1';
+  document.getElementById('screen-start').style.pointerEvents='all';
+  document.getElementById('story').style.opacity='0';
+  document.getElementById('hud').style.opacity='0';
+  if(document.pointerLockElement)document.exitPointerLock();
+}
+
+function startPlay(){
+  playing=true;
+  const ss=document.getElementById('screen-start');
+  ss.style.opacity='0'; ss.style.pointerEvents='none';
+  document.getElementById('story').style.opacity='1';
+  phase=PHASE.INTRO;
+  // Reset tutorial state
+  tutCubeGrabbed=false; tutCubeThrown=false; ringHit=false; spawnCount=0;
+  tutCubeMesh.position.set(0,0.75,-3);
+  tutCubeObj.vel.set(0,0,0); tutCubeObj.angVel.set(0,0,0);
+  ringGroup2.visible=false; arrowGroup.visible=true;
+  grabbed=null;
+  shapeIdx=0;
+  showBeat(0);
+  toast('Story mode starting…');
+}
+
+document.getElementById('btn-play').addEventListener('click',startPlay);
+</script>
+</body>
+</html>
